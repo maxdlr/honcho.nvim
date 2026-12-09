@@ -8,7 +8,7 @@ https://github.com/user-attachments/assets/00fac9f3-0dfc-4bc0-866a-60aa5bafb259
 
 ## Requirements
 
-snacks.nvim (the `picker` module). Nothing else.
+Neovim 0.10+ and snacks.nvim (the `picker` module). Nothing else.
 
 ## Setup
 
@@ -16,7 +16,7 @@ snacks.nvim (the `picker` module). Nothing else.
 require('honcho').setup()
 ```
 
-`setup()` is optional. It only matters if you want to override the default colors.
+`setup()` is optional. It only matters if you want to override the default colors. It can be called before or after defining pickers; each call starts again from the defaults.
 
 ### Default config
 
@@ -84,7 +84,7 @@ Optional per-entry fields:
 - `description` — shown next to the label, dimmed (`Comment` highlight).
 - `icon` — shown before the label (e.g. a Nerd Font glyph).
 
-Fields must be named (`label = ...`, `action = ...`). Positional table entries (`{ 'label', fn }`) will not work.
+Fields must be named (`label = ...`, `action = ...`). Positional table entries (`{ 'label', fn }`) will not work. Invalid entries or options are reported with a notification when the picker is opened, and the picker does not open.
 
 ```lua
 {
@@ -105,6 +105,14 @@ Fields must be named (`label = ...`, `action = ...`). Positional table entries (
 
 - Opens a Snacks picker dropdown from a list of commands.
 - Runs a function or a vim command on selection.
-- Separator rows: grayed out, skipped when navigating with arrows or `<C-n>`/`<C-p>`.
+- Separator rows: grayed out, never selected: skipped by every Snacks navigation key (`<Up>`/`<Down>`, `<C-n>`/`<C-p>`, `<C-j>`/`<C-k>`, `j`/`k`, counts) and by the initial cursor.
 - Per-picker border color, restored automatically on close.
-- Global label colors configurable via `setup()`.
+- Global label colors configurable via `setup()`, kept across `:colorscheme` changes.
+
+## Development
+
+```sh
+make test
+```
+
+Runs the [mini.test](https://github.com/echasnovski/mini.nvim) suite headless. Dependencies (mini.nvim, snacks.nvim) are cloned into `.tests/deps` on first run; set `HONCHO_DEPS=/path/to/dir` to use existing checkouts instead.

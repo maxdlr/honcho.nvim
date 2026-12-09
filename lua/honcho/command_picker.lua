@@ -1,140 +1,188 @@
 local config = require("honcho.config")
+local highlight = require("honcho.highlight")
+local navigation = require("honcho.navigation")
+local notify = require("honcho.notify").notify
 
 local M = {}
 
-local DEFAULT_FG_COLOR = config.options.defaults.color.fg
+---@class HonchoCommandDefinition
+---@field label string
+---@field action string|function|false A function to call, a vim command to run, or `false` for a separator.
+---@field color? string Hex color (e.g. "#FF8800") for the label. Defaults to `defaults.color.fg`.
+---@field description? string Shown dimmed after the label.
+---@field icon? string Shown before the label.
 
--- Snacks pickers don't remap FloatBorder/FloatTitle to their own groups, so
--- overriding these directly changes the picker's border/title color.
-local BORDER_HL_GROUPS = { "FloatBorder", "FloatTitle" }
+---@class HonchoPickerOpts
+---@field border_color? string Hex color for the border and title while the picker is open.
+---@field width? integer Window width in columns. Defaults to the longest label plus padding.
 
-local color_hl_cache = {}
+---@class HonchoItem: snacks.picker.Item
+---@field cmd HonchoCommandDefinition
+---@field is_separator boolean
 
---- Gets (or lazily creates) a highlight group named `prefix<HEX>` that sets `hl_field` to `hex`.
---- @param prefix string Highlight group name prefix, e.g. "CommandPickerColor"
---- @param hex string Hex color, e.g. "#FF8800"
---- @param hl_field? string Highlight field to set, "fg" (default) or "bg"
---- @return string Highlight group name
-local function get_color_hl(prefix, hex, hl_field)
-	hl_field = hl_field or "fg"
-	local cache_key = prefix .. ":" .. hex .. ":" .. hl_field
-	local cached = color_hl_cache[cache_key]
-	if cached then
-		return cached
-	end
-
-	local hl_name = prefix .. hex:gsub("^#", "")
-	vim.api.nvim_set_hl(0, hl_name, { [hl_field] = hex })
-	color_hl_cache[cache_key] = hl_name
-	return hl_name
+local function is_hex(value)
+	return type(value) == "string" and value:match("^#%x%x%x%x%x%x$") ~= nil
 end
 
----@class HonchoCommandDefinition
----@field label string Command label to display in the picker.
----@field action string|function|false Command action to execute when selected.
----@field color? string Hex color (e.g. "#FF8800") for the label text. Defaults to white.
----@field description? string Optional description shown alongside the label in the picker.
----@field icon? string Optional icon shown alongside the label in the picker.
+local function is_optional(value, kind)
+	return value == nil or type(value) == kind
+end
 
---- Creates a Snacks picker dropdown from a list of commands.
---- @param title string Picker prompt title
---- @param commands HonchoCommandDefinition[] List of {label, action, color} pairs.
---- @param opts? {border_color?: string, width?: number} border_color: optional hex color (e.g. "#7aa2f7") for the
+---@param commands HonchoCommandDefinition[]
+---@param opts HonchoPickerOpts
+---@return string? error
+function M.validate(commands, opts)
+	if type(commands) ~= "table" or not vim.islist(commands) then
+		return "commands must be a list of entries"
+	end
+	for i, cmd in ipairs(commands) do
+		local where = ("commands[%d]"):format(i)
+		if type(cmd) ~= "table" then
+			return where .. " must be a table"
+		elseif type(cmd.label) ~= "string" then
+			return where .. ".label must be a string (positional entries are not supported)"
+		elseif not (type(cmd.action) == "function" or type(cmd.action) == "string" or cmd.action == false) then
+			return where .. ".action must be a function, a vim command string, or false"
+		elseif cmd.color ~= nil and not is_hex(cmd.color) then
+			return where .. ".color must be a hex color like '#FF8800'"
+		elseif not is_optional(cmd.description, "string") then
+			return where .. ".description must be a string"
+		elseif not is_optional(cmd.icon, "string") then
+			return where .. ".icon must be a string"
+		end
+	end
+	if opts.border_color ~= nil and not is_hex(opts.border_color) then
+		return "opts.border_color must be a hex color like '#7aa2f7'"
+	end
+	if opts.width ~= nil and not (type(opts.width) == "number" and opts.width > 0) then
+		return "opts.width must be a positive number"
+	end
+end
+
+---@param commands HonchoCommandDefinition[]
+---@return HonchoItem[]
+function M.items(commands)
+	local items = {}
+	for i, cmd in ipairs(commands) do
+		local is_separator = cmd.action == false
+		items[i] = {
+			idx = i,
+			score = i,
+			-- Empty text keeps separators out of filtered results.
+			text = is_separator and "" or cmd.label,
+			cmd = cmd,
+			is_separator = is_separator,
+		}
+	end
+	return items
+end
+
+---@param item HonchoItem
+---@return snacks.picker.Highlight[]
+function M.format(item)
+	local cmd = item.cmd
+	local colors = config.options.defaults.color
+	local group = highlight.fg_group(cmd.color or (item.is_separator and colors.neutral or colors.fg))
+
+	local row = {}
+	if cmd.icon then
+		row[#row + 1] = { cmd.icon .. " ", group }
+	end
+	row[#row + 1] = { cmd.label, group }
+	if cmd.description then
+		row[#row + 1] = { "  " .. cmd.description, "Comment" }
+	end
+	return row
+end
+
+---@param commands HonchoCommandDefinition[]
+---@return integer
+function M.width(commands)
+	local longest = 0
+	for _, cmd in ipairs(commands) do
+		longest = math.max(longest, vim.fn.strdisplaywidth(cmd.label))
+	end
+	return longest + 2
+end
+
+---@param action string|function
+function M.run(action)
+	if type(action) == "function" then
+		action()
+	else
+		vim.cmd(action)
+	end
+end
+
+---@param p snacks.Picker
+local function is_selectable(p)
+	return function(idx)
+		local item = p.list:get(idx)
+		return item ~= nil and not item.is_separator
+	end
+end
+
+---@param step 1|-1
+local function move(step)
+	---@param p snacks.Picker
+	return function(p)
+		local dir = p.list.reverse and -step or step
+		local cursor = p.list.cursor
+		for _ = 1, vim.v.count1 do
+			cursor = navigation.next_selectable(p.list:count(), is_selectable(p), cursor, dir, p.resolved_layout.cycle)
+				or cursor
+		end
+		p.list:view(cursor)
+	end
+end
+
+---@param p snacks.Picker
+local function leave_separator(p)
+	local target = navigation.nearest_selectable(p.list:count(), is_selectable(p), p.list.cursor)
+	if target and target ~= p.list.cursor then
+		p.list:view(target)
+	end
+end
+
+--- Returns a function that opens a Snacks picker over `commands`.
+---@param title string
+---@param commands HonchoCommandDefinition[]
+---@param opts? HonchoPickerOpts
+---@return fun()
 function M.picker(title, commands, opts)
 	opts = opts or {}
 	return function()
-		local restore_border_hl
-		if opts.border_color then
-			local previous = {}
-			for _, group in ipairs(BORDER_HL_GROUPS) do
-				previous[group] = vim.api.nvim_get_hl(0, { name = group, link = false })
-				vim.api.nvim_set_hl(0, group, { fg = opts.border_color })
-			end
-			restore_border_hl = function()
-				for group, hl in pairs(previous) do
-					vim.api.nvim_set_hl(0, group, hl)
-				end
-			end
+		local err = M.validate(commands, opts)
+		if err then
+			notify("Config Error", err, vim.log.levels.ERROR)
+			return
 		end
 
-		local max_label_len = 0
-		for _, cmd in ipairs(commands) do
-			max_label_len = math.max(max_label_len, vim.fn.strdisplaywidth(cmd.label))
+		local has_snacks, snacks = pcall(require, "snacks")
+		if not has_snacks then
+			notify("Missing Dependency", "snacks.nvim is required: install folke/snacks.nvim", vim.log.levels.ERROR)
+			return
 		end
-		local width = opts.width or max_label_len + 2
+
+		local restore_border = opts.border_color and highlight.override_border(opts.border_color)
 		local height = #commands + 2
 
-		local items = {}
-		for i, cmd in ipairs(commands) do
-			local is_separator = cmd.action == false
-			items[#items + 1] = {
-				idx = i,
-				score = i,
-				text = is_separator and "" or cmd.label,
-				cmd = cmd,
-				is_separator = is_separator,
-			}
-		end
-
-		local picker
-
-		-- Separator rows must never be landed on when navigating.
-		local function skip_separators(move)
-			return function(current_picker)
-				move(current_picker)
-				local guard = 0
-				local item = current_picker:current()
-				while item and item.is_separator and guard < #commands do
-					move(current_picker)
-					item = current_picker:current()
-					guard = guard + 1
-				end
-			end
-		end
-
-		local move_next = skip_separators(function(p)
-			p.list:move(1)
-		end)
-		local move_prev = skip_separators(function(p)
-			p.list:move(-1)
-		end)
-
-		picker = Snacks.picker({
+		return snacks.picker({
 			title = title,
-			items = items,
+			items = M.items(commands),
 			layout = {
 				preset = "select",
 				layout = {
-					width = width,
+					width = opts.width or M.width(commands),
 					min_width = 14,
 					height = height,
 					min_height = height,
 				},
 			},
-			format = function(item)
-				local cmd = item.cmd
-				local hl_group = get_color_hl(
-					"CommandPickerColor",
-					cmd.color or (item.is_separator and config.options.defaults.color.neutral or DEFAULT_FG_COLOR)
-				)
-
-				local row = {}
-				if cmd.icon then
-					table.insert(row, { cmd.icon .. " ", hl_group })
-				end
-				table.insert(row, { cmd.label, hl_group })
-				if cmd.description then
-					table.insert(row, { "  " .. cmd.description, "Comment" })
-				end
-				return row
-			end,
+			format = M.format,
 			actions = {
-				move_next = function(p)
-					move_next(p)
-				end,
-				move_prev = function(p)
-					move_prev(p)
-				end,
+				list_down = move(1),
+				list_up = move(-1),
 			},
 			win = {
 				list = {
@@ -143,30 +191,20 @@ function M.picker(title, commands, opts)
 						relativenumber = false,
 					},
 				},
-				input = {
-					keys = {
-						["<Down>"] = { "move_next", mode = { "i", "n" } },
-						["<C-n>"] = { "move_next", mode = { "i", "n" } },
-						["<Up>"] = { "move_prev", mode = { "i", "n" } },
-						["<C-p>"] = { "move_prev", mode = { "i", "n" } },
-					},
-				},
 			},
-			confirm = function(p, item)
-				if item.is_separator then
-					return
-				end
-
-				p:close()
-
-				local action = item.cmd.action
-				if type(action) == "function" then
-					action()
-				else
-					vim.cmd(action)
+			on_change = function(p, item)
+				if item and item.is_separator then
+					leave_separator(p)
 				end
 			end,
-			on_close = restore_border_hl,
+			confirm = function(p, item)
+				if not item or item.is_separator then
+					return
+				end
+				p:close()
+				M.run(item.cmd.action)
+			end,
+			on_close = restore_border or nil,
 		})
 	end
 end

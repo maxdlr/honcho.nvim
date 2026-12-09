@@ -1,7 +1,6 @@
 ---@class HonchoConfigColor
----@field fg string
----@field bg string
----@field neutral string
+---@field fg string Label color for command entries.
+---@field neutral string Label color for separators.
 
 ---@class HonchoConfigDefaults
 ---@field color HonchoConfigColor
@@ -15,12 +14,7 @@ local M = {}
 local defaults = {
 	defaults = {
 		color = {
-			-- user theme default fg
 			fg = "#ffffff",
-			-- user theme default bg
-			-- pull the current colorscheme's Normal background as a hex string
-			bg = string.format("#%06x", vim.api.nvim_get_hl(0, { name = "Normal" }).bg or 0x000000),
-			-- user theme default neutral
 			neutral = "#555555",
 		},
 	},
@@ -29,8 +23,9 @@ local defaults = {
 ---@type HonchoConfig
 M.options = vim.deepcopy(defaults)
 
+---@param opts? HonchoConfig
 function M.setup(opts)
-	M.options = vim.tbl_deep_extend("force", M.options, opts or {})
+	M.options = vim.tbl_deep_extend("force", vim.deepcopy(defaults), opts or {})
 end
 
 return M
