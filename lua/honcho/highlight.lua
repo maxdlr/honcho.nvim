@@ -1,8 +1,6 @@
-local M = {}
+local config = require("honcho.config")
 
--- Snacks pickers don't remap FloatBorder/FloatTitle to their own groups, so
--- overriding these directly changes the picker's border/title color.
-local BORDER_GROUPS = { "FloatBorder", "FloatTitle" }
+local M = {}
 
 ---@type table<string, string>
 local fg_groups = {}
@@ -16,9 +14,15 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 	end,
 })
 
----@param hex string e.g. "#FF8800"
+---@param value string
+---@return boolean
+function M.is_hex(value)
+	return type(value) == "string" and value:match("^#%x%x%x%x%x%x$") ~= nil
+end
+
+---@param hex string
 ---@return string group
-function M.fg_group(hex)
+local function fg_group(hex)
 	local group = fg_groups[hex]
 	if not group then
 		group = "HonchoColor" .. hex:gsub("^#", ""):upper()
@@ -28,19 +32,30 @@ function M.fg_group(hex)
 	return group
 end
 
----@param hex string
----@return fun() restore
-function M.override_border(hex)
-	local previous = {}
-	for _, group in ipairs(BORDER_GROUPS) do
-		previous[group] = vim.api.nvim_get_hl(0, { name = group, create = false })
-		vim.api.nvim_set_hl(0, group, { fg = hex })
+---@param color? HonchoColor
+---@param fallback? HonchoColor
+---@return string group
+function M.group(color, fallback)
+	color = color or fallback
+	if not color then
+		return "Normal"
 	end
-	return function()
-		for group, hl in pairs(previous) do
-			vim.api.nvim_set_hl(0, group, hl)
-		end
+	color = config.options.palette[color] or color
+	if M.is_hex(color) then
+		return fg_group(color)
 	end
+	return color
+end
+
+---@param color? HonchoColor
+---@return string? winhighlight nil when the colorscheme's border should be kept
+function M.border(color)
+	color = color or config.options.colors.border
+	if not color then
+		return nil
+	end
+	local group = M.group(color)
+	return ("FloatBorder:%s,FloatTitle:%s"):format(group, group)
 end
 
 return M

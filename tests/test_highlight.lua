@@ -1,3 +1,4 @@
+local config = require("honcho.config")
 local highlight = require("honcho.highlight")
 local eq = MiniTest.expect.equality
 
@@ -5,40 +6,52 @@ local function fg(group)
 	return vim.api.nvim_get_hl(0, { name = group }).fg
 end
 
-local T = MiniTest.new_set()
+local T = MiniTest.new_set({ hooks = { post_case = config.setup } })
 
-T["fg_group"] = MiniTest.new_set()
+T["group"] = MiniTest.new_set()
 
-T["fg_group"]["creates a group with the color"] = function()
-	local group = highlight.fg_group("#ff8800")
-	eq(group, "HonchoColorFF8800")
-	eq(fg(group), 0xff8800)
+T["group"]["creates a group for a hex color"] = function()
+	eq(highlight.group("#ff8800"), "HonchoColorFF8800")
+	eq(fg("HonchoColorFF8800"), 0xff8800)
 end
 
-T["fg_group"]["recreates groups after a colorscheme change"] = function()
-	local group = highlight.fg_group("#00ff00")
+T["group"]["resolves palette names"] = function()
+	config.setup({ palette = { brand = "#010203" } })
+	eq(fg(highlight.group("brand")), 0x010203)
+end
+
+T["group"]["passes highlight groups through"] = function()
+	eq(highlight.group("Comment"), "Comment")
+end
+
+T["group"]["uses the fallback, then Normal"] = function()
+	eq(highlight.group(nil, "Title"), "Title")
+	eq(highlight.group(nil), "Normal")
+end
+
+T["group"]["recreates groups after a colorscheme change"] = function()
+	local group = highlight.group("#00ff00")
 	vim.cmd("hi clear")
 	vim.api.nvim_exec_autocmds("ColorScheme", {})
 	eq(fg(group), nil)
-	highlight.fg_group("#00ff00")
+	highlight.group("#00ff00")
 	eq(fg(group), 0x00ff00)
 end
 
-T["override_border"] = MiniTest.new_set()
+T["border"] = MiniTest.new_set()
 
-T["override_border"]["sets and restores colors"] = function()
-	vim.api.nvim_set_hl(0, "FloatBorder", { fg = 0x111111, bg = 0x222222 })
-	local restore = highlight.override_border("#7aa2f7")
-	eq(vim.api.nvim_get_hl(0, { name = "FloatBorder" }), { fg = 0x7aa2f7 })
-	restore()
-	eq(vim.api.nvim_get_hl(0, { name = "FloatBorder" }), { fg = 0x111111, bg = 0x222222 })
+T["border"]["keeps the colorscheme's by default"] = function()
+	eq(highlight.border(nil), nil)
 end
 
-T["override_border"]["restores links as links"] = function()
-	vim.api.nvim_set_hl(0, "FloatTitle", { link = "Title" })
-	local restore = highlight.override_border("#7aa2f7")
-	restore()
-	eq(vim.api.nvim_get_hl(0, { name = "FloatTitle" }), { link = "Title" })
+T["border"]["uses the configured color"] = function()
+	config.setup({ colors = { border = "Title" } })
+	eq(highlight.border(nil), "FloatBorder:Title,FloatTitle:Title")
+end
+
+T["border"]["prefers the given color"] = function()
+	config.setup({ colors = { border = "Title" } })
+	eq(highlight.border("#123456"), "FloatBorder:HonchoColor123456,FloatTitle:HonchoColor123456")
 end
 
 return T
