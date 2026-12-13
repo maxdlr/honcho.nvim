@@ -1,0 +1,269 @@
+*honcho.txt*  Menus, confirmations and choice lists on top of Snacks
+
+================================================================================
+CONTENTS                                                    *honcho-contents*
+
+  1. Introduction ........................ |honcho-introduction|
+  2. Requirements ........................ |honcho-requirements|
+  3. Setup and options ................... |honcho-setup|
+  4. Commands and keymaps ................ |honcho-commands|
+  5. Lua API ............................. |honcho-api|
+  6. Menu items .......................... |honcho-items|
+  7. Menu options ........................ |honcho-menu-options|
+  8. Confirmation ........................ |honcho-confirm|
+  9. Choices ............................. |honcho-choose|
+ 10. Highlights .......................... |honcho-highlights|
+ 11. Health .............................. |honcho-health|
+ 12. For plugin authors .................. |honcho-plugins|
+
+================================================================================
+1. INTRODUCTION                                           *honcho-introduction*
+
+honcho.nvim builds menus, confirmation dialogs and choice lists for Neovim,
+on top of the Snacks picker. You build a list of labeled actions and open it
+wherever you want; other plugins can depend on honcho for all their menus.
+
+honcho defines no user command and no global keymap.
+
+================================================================================
+2. REQUIREMENTS                                           *honcho-requirements*
+
+  - Neovim >= 0.10
+  - snacks.nvim, with its `picker` module
+
+================================================================================
+3. SETUP AND OPTIONS                                             *honcho-setup*
+
+|honcho.setup()| is optional. Every field is optional; these are the defaults.
+>lua
+    require("honcho").setup({
+      colors = {
+        fg = "Normal",
+        neutral = "Comment",
+        desc = "Comment",
+        key = "Special",
+        border = nil,
+      },
+      palette = {
+        accent = "#86B7FF",
+        info = "#6BFFFF",
+        success = "#7AE35F",
+        warning = "#FFB443",
+        danger = "#F85149",
+        muted = "#8B949E",
+      },
+      icons = { confirm = "", cancel = "", submenu = "" },
+      confirm = {
+        label = "Confirm",
+        cancel = "Cancel",
+        color = "danger",
+        focus = "cancel",
+      },
+      separator = { char = "─", width = 11 },
+      advanced = {
+        layout = {
+          padding_x = 8,
+          padding_y = 3,
+          min_width = 20,
+          max_height = 0.6,
+        },
+        snacks = {},
+      },
+    })
+<
+                                                              *honcho-config*
+Each call starts again from the defaults, then merges your table.
+
+colors.fg               Highlight group or color of labels without a color.
+colors.neutral          Separators, headings and disabled items.
+colors.desc             Descriptions.
+colors.key              Shortcut keys.
+colors.border           Border and title of every menu. `nil` keeps the
+                        colorscheme's.
+palette                 Named colors usable wherever a color is accepted.
+                        Add your own names.
+icons.confirm           Icon of the confirm button (Nerd Font check).
+icons.cancel            Icon of the cancel button (Nerd Font times).
+icons.submenu           Icon of a submenu row (Nerd Font chevron-right).
+confirm.label           Default confirm button label.
+confirm.cancel          Cancel button label.
+confirm.color           Default confirm button color.
+confirm.focus           `"cancel"` or `"confirm"`: where the cursor starts, so
+                        that a stray <CR> never confirms by default.
+separator.char          Character of a separator row.
+separator.width         Width of its rule, in characters.
+advanced.layout.padding_x   Columns added to the widest row.
+advanced.layout.padding_y   Rows added to the item count.
+advanced.layout.min_width   Smallest window width.
+advanced.layout.max_height  Largest height, as a fraction of the screen.
+advanced.snacks         Merged into the Snacks options of every picker.
+
+A color is a hex value (`"#7aa2f7"`), a palette name (`"danger"`) or a
+highlight group (`"Title"`).
+
+================================================================================
+4. COMMANDS AND KEYMAPS                                       *honcho-commands*
+
+There is no user command and no global keymap. Bind your own menus:
+>lua
+    vim.keymap.set("n", "<leader>o", require("honcho").picker("Tasks", {
+      { label = "Say hello", action = function() print("hello") end },
+    }))
+<
+                                                               *honcho-keymaps*
+Keys inside a menu:
+
+  <CR>            Run the row under the cursor.
+  <key>           The `key` of an item runs it. A menu with keys opens with
+                  the list focused (`i` or `/` filters).
+  <BS>, h         In a submenu: go back (<BS> only when the prompt is empty
+                  while typing).
+  <Tab>           In a multiple choice (|honcho-choose|): toggle a row.
+
+Separators, headings and disabled rows are never selected: every navigation
+key skips them. The keys `h j k i q g G z / ?` cannot be used as an item `key`.
+
+================================================================================
+5. LUA API                                                         *honcho-api*
+
+                                                           *honcho.menu()*
+honcho.menu({title}, {items}, {opts})
+    Opens a menu now. See |honcho-items| and |honcho-menu-options|.
+
+                                                         *honcho.picker()*
+honcho.picker({title}, {items}, {opts})
+    Returns a function that opens the menu: for keymaps and commands.
+
+                                                        *honcho.confirm()*
+honcho.confirm({spec})
+    Opens a confirmation dialog. See |honcho-confirm|.
+
+                                                         *honcho.choose()*
+honcho.choose({title}, {choices}, {opts}, {on_done})
+    Single or multiple choice. See |honcho-choose|.
+
+                                                      *honcho.separator()*
+honcho.separator({name})
+    A separator row: a rule of `separator.char`, then the optional name.
+
+                                                          *honcho.setup()*
+honcho.setup({opts})
+    Optional configuration. See |honcho-setup|.
+
+                                                     *honcho.api_version*
+honcho.api_version
+    Bumped on breaking changes, for plugins that depend on honcho. Now 1.
+
+Invalid input shows an error notification titled "Honcho . Config Error" and
+opens nothing. A missing snacks.nvim shows "Honcho . Missing Dependency".
+
+================================================================================
+6. MENU ITEMS                                                    *honcho-items*
+
+{items} is a list, or a function `fun(ctx): items` evaluated each time the
+menu opens. Each item is a table:
+
+  label       string. Required.
+  action      function (called without arguments), vim command string, or
+              `false` for a separator or heading row.
+  items       Instead of `action`: a list or function that opens a submenu.
+  icon        string, before the label.
+  color       Icon and label color. Defaults to `colors.fg`.
+  desc        Dimmed text after the label. Searched when filtering.
+  key         One character that runs the item.
+  enabled     boolean or `fun(ctx)`. `false` hides the item.
+  disabled    boolean, reason string or `fun(ctx)`. Grayed out and never
+              selected; a string is shown as the reason.
+  confirm     `true`, a title string or `{ title?, lines?, label?, color? }`.
+              Asks before running the action.
+
+An item needs exactly one of `action` and `items`.
+
+                                                               *honcho-context*
+Item functions get a context table:
+
+  buf     Buffer the menu was opened from.
+  win     Window it was opened from.
+  mode    `vim.fn.mode()` at open time.
+  range   `{ first, last }` lines of the visual selection, when there was one.
+
+Actions run after the menu has closed, in the window it was opened from.
+
+================================================================================
+7. MENU OPTIONS                                            *honcho-menu-options*
+
+  border_color  Border and title color, for this menu only.
+  width         Fixed width; by default the window fits its content.
+  focus         Item index, or `fun(item): boolean`: where the cursor starts.
+  on_cancel     Closed without picking anything.
+  on_close      After the action or the cancel, always.
+  source        Snacks source name (default `honcho_menu`).
+  snacks        Merged into the Snacks picker options.
+
+================================================================================
+8. CONFIRMATION                                                *honcho-confirm*
+>lua
+    require("honcho").confirm({
+      title = "Merge #12",
+      lines = { "Squash and merge into main" },
+      label = "Merge",
+      color = "danger",
+      on_confirm = function() end,
+    })
+<
+Fields: `title` (required), `on_confirm` (required), `lines`, `label`, `icon`,
+`color`, `on_cancel`, `on_close` (after either) and `border_color`. The
+Snacks source is `honcho_confirm`. The cursor starts on Cancel unless
+`confirm.focus` says otherwise.
+
+================================================================================
+9. CHOICES                                                      *honcho-choose*
+>lua
+    require("honcho").choose("Labels", {
+      { value = "bug", color = "#d73a4a", desc = "Something is broken" },
+      { value = "docs", label = "Documentation" },
+    }, { multi = true, selected = { "bug" } }, function(values)
+      print(vim.inspect(values))
+    end)
+<
+A choice is `{ value, label?, icon?, color?, desc? }`; `label` defaults to
+`value` (it is required when `value` is not a string).
+
+  multi       <Tab> toggles, <CR> applies. With no toggle at all, the row
+              under the cursor.
+  selected    Values that start selected (bold). In single mode the cursor
+              starts on the first.
+
+`border_color`, `width`, `on_cancel`, `on_close`, `source` and `snacks` work as
+for menus; the default source is `honcho_choose`. `on_done(values)` is not
+called when the dialog is cancelled.
+
+================================================================================
+10. HIGHLIGHTS                                              *honcho-highlights*
+
+honcho creates one group per hex color it uses, named `HonchoColor` followed
+by the six hex digits in capitals (for example `HonchoColor86B7FF`), with only
+`fg` set. They are recreated after |:colorscheme|. Other colors are existing
+highlight groups: `Normal`, `Comment`, `Special`, `FloatBorder`, `FloatTitle`.
+
+================================================================================
+11. HEALTH                                                      *honcho-health*
+
+                                                           *:checkhealth-honcho*
+>vim
+    :checkhealth honcho
+<
+Checks the Neovim version, snacks.nvim and its picker module, and the
+validity of the configuration. It reports the API version.
+
+================================================================================
+12. FOR PLUGIN AUTHORS                                         *honcho-plugins*
+
+Check the API you expect:
+>lua
+    local ok, honcho = pcall(require, "honcho")
+    if not ok or honcho.api_version ~= 1 then
+      vim.notify("my-plugin needs honcho.nvim (API v1)", vim.log.levels.ERROR)
+    end
+<
+vim:tw=78:ts=8:ft=help:norl:
