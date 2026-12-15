@@ -273,7 +273,7 @@ T["open"]["colors its own border only"] = function()
 	h.picker(1)
 	local found = false
 	for _, win in ipairs(vim.api.nvim_list_wins()) do
-		found = found or vim.wo[win].winhighlight:match("FloatBorder:HonchoColorF85149") ~= nil
+		found = found or vim.wo[win].winhighlight:match("FloatBorder:HonchoDanger") ~= nil
 	end
 	eq(found, true)
 	eq(vim.api.nvim_get_hl(0, { name = "FloatBorder" }), { fg = 0x111111 })

@@ -74,4 +74,16 @@ T["confirm"] = function()
 	eq(validate.confirm({ title = "t" }), "confirm.on_confirm must be a function")
 end
 
+T["accepts the options of the new features"] = function()
+	eq(validate.picker_opts({ remember = true, auto_keys = true }), nil)
+	eq(validate.picker_opts({ remember = "key" }), nil)
+	eq(validate.picker_opts({ remember = 1 }), "opts.remember must be true or a string")
+	eq(validate.picker_opts({ auto_keys = "yes" }), "opts.auto_keys must be a boolean")
+end
+
+T["checks hint"] = function()
+	eq(validate.items({ { label = "a", action = noop, hint = 1 } }), "items[1].hint must be a string")
+	eq(validate.items({ { label = "a", action = noop, hint = "<C-a>" } }), nil)
+end
+
 return T

@@ -75,6 +75,13 @@ function M.capture_notifications()
 end
 
 
+---The fake clipboard of `tests/minimal_init.lua`.
+M.clipboard = _G.HONCHO_TEST_CLIPBOARD
+
+function M.reset_clipboard()
+	M.clipboard.lines, M.clipboard.regtype = {}, "v"
+end
+
 M.noop = function() end
 
 return M

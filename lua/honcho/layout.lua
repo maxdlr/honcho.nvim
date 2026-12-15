@@ -13,9 +13,9 @@ function M.text(chunks)
 	return table.concat(parts)
 end
 
--- The "select" preset defaults to 80-100 columns and 40% of the screen, far too big
--- for a handful of short rows: sized to the content, with min and max pinned so the
--- preset can't stretch it back.
+--- The "select" preset defaults to 80-100 columns and 40% of the screen, far too big
+--- for a handful of short rows: sized to the content, with min and max pinned so the
+--- preset can't stretch it back.
 ---@param title string
 ---@param rows string[] display text of every row
 ---@param opts { width?: integer, border?: HonchoColor }

@@ -12,9 +12,12 @@ CONTENTS                                                    *honcho-contents*
   7. Menu options ........................ |honcho-menu-options|
   8. Confirmation ........................ |honcho-confirm|
   9. Choices ............................. |honcho-choose|
- 10. Highlights .......................... |honcho-highlights|
- 11. Health .............................. |honcho-health|
- 12. For plugin authors .................. |honcho-plugins|
+ 10. Focus ............................... |honcho-focus|
+ 11. Info float .......................... |honcho-float|
+ 12. Action registry ..................... |honcho-actions|
+ 13. Highlights .......................... |honcho-highlights|
+ 14. Health .............................. |honcho-health|
+ 15. For plugin authors .................. |honcho-plugins|
 
 ================================================================================
 1. INTRODUCTION                                           *honcho-introduction*
@@ -67,6 +70,10 @@ honcho defines no user command and no global keymap.
           min_width = 20,
           max_height = 0.6,
         },
+        float = {
+          max_width = 0.8,
+          max_height = 0.8,
+        },
         snacks = {},
       },
     })
@@ -96,6 +103,8 @@ advanced.layout.padding_x   Columns added to the widest row.
 advanced.layout.padding_y   Rows added to the item count.
 advanced.layout.min_width   Smallest window width.
 advanced.layout.max_height  Largest height, as a fraction of the screen.
+advanced.float.max_width    Widest info float, as a fraction of the screen.
+advanced.float.max_height   Highest info float, as a fraction of the screen.
 advanced.snacks         Merged into the Snacks options of every picker.
 
 A color is a hex value (`"#7aa2f7"`), a palette name (`"danger"`) or a
@@ -119,6 +128,9 @@ Keys inside a menu:
   <BS>, h         In a submenu: go back (<BS> only when the prompt is empty
                   while typing).
   <Tab>           In a multiple choice (|honcho-choose|): toggle a row.
+  K               In a menu list: open the full label and description of
+                  the row in an info float (|honcho-float|). An item `key` of
+                  `K` takes precedence.
 
 Separators, headings and disabled rows are never selected: every navigation
 key skips them. The keys `h j k i q g G z / ?` cannot be used as an item `key`.
@@ -150,6 +162,25 @@ honcho.separator({name})
 honcho.setup({opts})
     Optional configuration. See |honcho-setup|.
 
+                                                          *honcho.float()*
+honcho.float({title}, {lines}, {opts})
+    Opens a centered info float. See |honcho-float|.
+
+                                                        *honcho.actions()*
+honcho.actions({spec})
+    Declares the actions of a plugin. See |honcho-actions|.
+
+                                                            *honcho.focus*
+honcho.focus.capture()
+honcho.focus.restore({snapshot})
+    Takes and gives back the focus. See |honcho-focus|.
+
+                                                            *honcho.has()*
+honcho.has({feature})
+    Returns true when this honcho has the feature: `"focus"`, `"float"`,
+    `"actions"`, `"copy"`, `"remember"`, `"auto_keys"` or `"async"`. For
+    plugins that must work with an older honcho.
+
                                                      *honcho.api_version*
 honcho.api_version
     Bumped on breaking changes, for plugins that depend on honcho. Now 1.
@@ -167,6 +198,15 @@ menu opens. Each item is a table:
   action      function (called without arguments), vim command string, or
               `false` for a separator or heading row.
   items       Instead of `action`: a list or function that opens a submenu.
+              A function of two parameters, `fun(ctx, done)`, is async: the
+              menu opens at once with a spinner in its title, and `done(items)`
+              fills it. If `done` never comes, `q` or <Esc> still close it.
+  copy        Instead of `action`: a string, or `fun(ctx): string`. Copies it
+              to `+` and `"` and shows one "Copied" notification with the
+              text (cut when long). It cannot be combined with `action` or
+              `items`.
+  hint        Faint text, right-aligned: the registry puts the user's key
+              for the action there.
   icon        string, before the label.
   color       Icon and label color. Defaults to `colors.fg`.
   desc        Dimmed text after the label. Searched when filtering.
@@ -177,7 +217,10 @@ menu opens. Each item is a table:
   confirm     `true`, a title string or `{ title?, lines?, label?, color? }`.
               Asks before running the action.
 
-An item needs exactly one of `action` and `items`.
+An item needs exactly one of `action`, `items` and `copy`.
+
+Descriptions line up in one column. A label or description wider than the
+window is cut with `...`: press `K` on the row to read it whole.
 
                                                                *honcho-context*
 Item functions get a context table:
@@ -199,6 +242,15 @@ Actions run after the menu has closed, in the window it was opened from.
   on_close      After the action or the cancel, always.
   source        Snacks source name (default `honcho_menu`).
   snacks        Merged into the Snacks picker options.
+  remember      `true` or a string. The cursor starts on the item used last in
+                this menu. The memory key is the string, or the title. Kept in
+                memory only; `focus` wins over it. Each submenu has its own.
+  auto_keys     `true`: each selectable item without a `key` gets the first
+                free letter of its label, skipping the reserved keys and the
+                keys already used.
+
+The focus is given back as |honcho-focus| describes, in menus, confirmations
+and choices.
 
 ================================================================================
 8. CONFIRMATION                                                *honcho-confirm*
@@ -234,20 +286,139 @@ A choice is `{ value, label?, icon?, color?, desc? }`; `label` defaults to
   selected    Values that start selected (bold). In single mode the cursor
               starts on the first.
 
+In multiple mode the title shows `· N selected` and follows the toggles.
+`choices` may be a function `fun(done)`: the list opens with a spinner and
+`done(choices)` fills it.
+
 `border_color`, `width`, `on_cancel`, `on_close`, `source` and `snacks` work as
 for menus; the default source is `honcho_choose`. `on_done(values)` is not
 called when the dialog is cancelled.
 
 ================================================================================
-10. HIGHLIGHTS                                              *honcho-highlights*
+10. FOCUS                                                        *honcho-focus*
+
+Every menu, confirmation and choice gives the focus back exactly: window,
+buffer, cursor and mode (Normal, Insert, or Visual with its selection). It
+does so on cancel and before an action runs, so an action runs in the
+original window. A cursor is put back only if the buffer did not change.
+Submenus and confirmations of a menu give back the place of the first menu.
+>lua
+    local snapshot = require("honcho").focus.capture()
+    -- ... open your own prompt ...
+    require("honcho").focus.restore(snapshot)
+<
+                                                     *honcho.focus.capture()*
+honcho.focus.capture()
+    Returns a snapshot of the focus now. Inside an action of a honcho menu, the
+    place the menu was opened from.
+
+                                                    *honcho.focus.restore()*
+honcho.focus.restore({snapshot})
+    Puts the window, the cursor and the mode back. Returns false when the
+    window is gone.
+
+================================================================================
+11. INFO FLOAT                                                   *honcho-float*
+>lua
+    local f = require("honcho").float("Details", { "one", "two" }, {
+      filetype = "markdown",
+      keys = { r = function(handle) handle.set_lines({ "reloaded" }) end },
+    })
+<
+A centered, read-only, scrollable float, sized to its content up to
+`advanced.float.max_width` and `advanced.float.max_height`. `q` and <Esc>
+close it and the focus comes back as in |honcho-focus|.
+
+{lines} is a list. Each entry is a string, or a list of `{ text, group }`
+chunks.
+
+Options:
+
+  border_color  Border and title color.
+  width         Fixed width.
+  filetype      Filetype of the buffer, for example `markdown`.
+  on_close      Called once the float closed and the focus came back.
+  keys          Extra buffer-local normal mode maps: `lhs = function(handle)`
+                or a command string.
+
+It returns a handle: `win`, `buf`, `close()`, `set_lines(lines)` (for content
+that arrives later), and `is_open()`.
+
+================================================================================
+12. ACTION REGISTRY                                             *honcho-actions*
+
+A plugin declares its actions once; honcho builds the `<Plug>` maps, the
+user's keys and the menus from that list.
+>lua
+    local actions = require("honcho").actions({
+      namespace = "myplug",
+      actions = {
+        { id = "open", label = "Open", icon = "*", color = "info",
+          desc = "Open the file", run = function(ctx) end },
+        { id = "close", label = "Close", run = function(ctx) end,
+          disabled = function(ctx) return false end },
+      },
+    })
+
+    -- user keys: id -> lhs, false = unmapped. Nothing is mapped by default.
+    actions.apply_keys(buf, { open = "<leader>mo", close = false })
+
+    actions.menu("My plugin", {
+      { group = "File", "open" },
+      { group = "", "close" },
+    }, { border_color = "accent" })
+<
+An action is `{ id, label, run(ctx) }` and optionally `icon`, `color`, `desc`,
+`enabled` and `disabled` (as for menu items). The namespace and the ids use
+letters, digits, `_` and `-`.
+
+  `<Plug>(<namespace>-<id>)`  Maps in Normal and Visual mode; `run` gets a
+                          context (|honcho-context|). `modes` in the spec
+                          changes the modes.
+  actions.apply_keys({buf}, {keys})
+                          Maps each `id = lhs` in the buffer to its `<Plug>`.
+                          `false` removes the key from the menu hints.
+  actions.menu({title}, {ids}, {opts})
+                          Opens a menu. {ids} lists ids and groups
+                          `{ group = "name", "id", ... }`; a group starts with
+                          a separator (`""` for a plain rule). Menu options
+                          are those of |honcho-menu-options|. Each row shows
+                          the key bound by `apply_keys`, faint and
+                          right-aligned.
+  actions.plug({id}), actions.get({id}), actions.keys
+                          The `<Plug>` lhs, an action, the bound keys.
+
+================================================================================
+13. HIGHLIGHTS                                              *honcho-highlights*
 
 honcho creates one group per hex color it uses, named `HonchoColor` followed
 by the six hex digits in capitals (for example `HonchoColor86B7FF`), with only
 `fg` set. They are recreated after |:colorscheme|. Other colors are existing
 highlight groups: `Normal`, `Comment`, `Special`, `FloatBorder`, `FloatTitle`.
 
+                                                           *HonchoAccent*
+                                                           *HonchoInfo*
+                                                           *HonchoSuccess*
+                                                           *HonchoWarning*
+                                                           *HonchoDanger*
+                                                           *HonchoMuted*
+The palette names `accent`, `info`, `success`, `warning`, `danger` and `muted`
+resolve to these groups, which link to the theme (and are created with
+`default`, so your colorscheme can redefine them):
+
+  HonchoAccent   Function          HonchoWarning  DiagnosticWarn
+  HonchoInfo     DiagnosticInfo    HonchoDanger   DiagnosticError
+  HonchoSuccess  DiagnosticOk      HonchoMuted    Comment
+
+A value you give in `palette` for one of these names (a hex color or a group)
+still wins. All of them are recreated after |:colorscheme|.
+
+                                                           *HonchoRule*
+HonchoRule     Separators and headings: the foreground of `Comment`, not
+               italic. A `colors.neutral` you changed wins over it.
+
 ================================================================================
-11. HEALTH                                                      *honcho-health*
+14. HEALTH                                                      *honcho-health*
 
                                                            *:checkhealth-honcho*
 >vim
@@ -257,7 +428,7 @@ Checks the Neovim version, snacks.nvim and its picker module, and the
 validity of the configuration. It reports the API version.
 
 ================================================================================
-12. FOR PLUGIN AUTHORS                                         *honcho-plugins*
+15. FOR PLUGIN AUTHORS                                         *honcho-plugins*
 
 Check the API you expect:
 >lua

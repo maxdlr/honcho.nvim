@@ -28,8 +28,13 @@
 ---@field min_width integer
 ---@field max_height number Fraction of the screen height.
 
+---@class HonchoConfigFloat
+---@field max_width number Fraction of the screen width.
+---@field max_height number Fraction of the screen height.
+
 ---@class HonchoConfigAdvanced
 ---@field layout HonchoConfigLayout
+---@field float HonchoConfigFloat
 ---@field snacks table Merged into every picker's Snacks options.
 
 ---@class HonchoConfig
@@ -59,11 +64,11 @@ local defaults = {
 		danger = "#F85149",
 		muted = "#8B949E",
 	},
-	-- Byte escapes: literal Nerd Font glyphs get lost by some editors and formatters.
+	--- Byte escapes: literal Nerd Font glyphs get lost by some editors and formatters.
 	icons = {
-		confirm = "\239\128\140", -- nf-fa-check, U+F00C
-		cancel = "\239\128\141", -- nf-fa-times, U+F00D
-		submenu = "\239\129\148", -- nf-fa-chevron_right, U+F054
+		confirm = "\239\128\140", --- nf-fa-check, U+F00C
+		cancel = "\239\128\141", --- nf-fa-times, U+F00D
+		submenu = "\239\129\148", --- nf-fa-chevron_right, U+F054
 	},
 	confirm = {
 		label = "Confirm",
@@ -82,9 +87,16 @@ local defaults = {
 			min_width = 20,
 			max_height = 0.6,
 		},
+		float = {
+			max_width = 0.8,
+			max_height = 0.8,
+		},
 		snacks = {},
 	},
 }
+
+---Defaults a user value is compared with: a palette or color left untouched keeps the theme-linked groups.
+M.defaults = defaults
 
 ---@type HonchoConfig
 M.options = vim.deepcopy(defaults)

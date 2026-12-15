@@ -1,7 +1,9 @@
 local M = {}
 
--- Snacks' list-window keys and the submenu "back" key: a shortcut would shadow them.
+--- Snacks' list-window keys and the submenu "back" key: a shortcut would shadow them.
 local RESERVED_KEYS = { h = true, j = true, k = true, i = true, q = true, g = true, G = true, z = true, ["/"] = true, ["?"] = true }
+
+M.RESERVED_KEYS = RESERVED_KEYS
 
 local function is_list(value)
 	return type(value) == "table" and vim.islist(value)
@@ -43,8 +45,16 @@ local function check_item(item, where, keys)
 	if type(item.label) ~= "string" then
 		return where .. ".label must be a string (positional entries are not supported)"
 	end
+	if item.copy ~= nil then
+		if not optional(item.copy, "string", "function") then
+			return where .. ".copy must be a string or a function returning one"
+		end
+		if item.action ~= nil or item.items ~= nil then
+			return where .. ".copy cannot be combined with `action` or `items`"
+		end
+	end
 	local has_action = item.action ~= nil
-	if has_action == (item.items ~= nil) then
+	if item.copy == nil and has_action == (item.items ~= nil) then
 		return where .. " needs exactly one of `action` (function, vim command or false) and `items`"
 	end
 	if has_action and not (type(item.action) == "function" or type(item.action) == "string" or item.action == false) then
@@ -53,7 +63,7 @@ local function check_item(item, where, keys)
 	if not optional(item.items, "table", "function") then
 		return where .. ".items must be a list or a function returning one"
 	end
-	for _, field in ipairs({ "icon", "color", "desc" }) do
+	for _, field in ipairs({ "icon", "color", "desc", "hint" }) do
 		if not optional(item[field], "string") then
 			return ("%s.%s must be a string"):format(where, field)
 		end
@@ -115,6 +125,12 @@ function M.picker_opts(opts)
 	end
 	if not optional(opts.focus, "number", "function") then
 		return "opts.focus must be an index or a function"
+	end
+	if not optional(opts.remember, "boolean", "string") then
+		return "opts.remember must be true or a string"
+	end
+	if not optional(opts.auto_keys, "boolean") then
+		return "opts.auto_keys must be a boolean"
 	end
 	if not optional(opts.source, "string") then
 		return "opts.source must be a string"

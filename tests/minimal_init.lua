@@ -18,3 +18,18 @@ end
 vim.o.swapfile = false
 vim.o.showmode = false
 require("mini.test").setup()
+
+---Fake clipboard in a Lua table: no test touches the system clipboard. `require("tests.helpers").clipboard` is it.
+_G.HONCHO_TEST_CLIPBOARD = { lines = {}, regtype = "v" }
+local function copy(lines, regtype)
+	_G.HONCHO_TEST_CLIPBOARD.lines, _G.HONCHO_TEST_CLIPBOARD.regtype = lines, regtype
+end
+local function paste()
+	return { _G.HONCHO_TEST_CLIPBOARD.lines, _G.HONCHO_TEST_CLIPBOARD.regtype }
+end
+vim.g.clipboard = {
+	name = "honcho-test",
+	copy = { ["+"] = copy, ["*"] = copy },
+	paste = { ["+"] = paste, ["*"] = paste },
+	cache_enabled = 0,
+}
