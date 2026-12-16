@@ -86,4 +86,13 @@ T["checks hint"] = function()
 	eq(validate.items({ { label = "a", action = noop, hint = "<C-a>" } }), nil)
 end
 
+T["desc chunks and icon_color"] = function()
+	eq(validate.items({ { label = "a", action = noop, desc = { { "x", "info" }, { "y" } }, icon_color = "info" } }), nil)
+	eq(validate.items({ { label = "a", action = noop, desc = 1 } }), "items[1].desc must be a string or a list of { text, color? } chunks")
+	eq(validate.items({ { label = "a", action = noop, desc = { a = 1 } } }), "items[1].desc must be a string or a list of { text, color? } chunks")
+	eq(validate.items({ { label = "a", action = noop, desc = { { 1 } } } }), "items[1].desc[1] must be { text, color? } with strings")
+	eq(validate.items({ { label = "a", action = noop, desc = { { "x", 2 } } } }), "items[1].desc[1] must be { text, color? } with strings")
+	eq(validate.items({ { label = "a", action = noop, icon_color = 1 } }), "items[1].icon_color must be a string")
+end
+
 return T

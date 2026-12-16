@@ -63,10 +63,22 @@ local function check_item(item, where, keys)
 	if not optional(item.items, "table", "function") then
 		return where .. ".items must be a list or a function returning one"
 	end
-	for _, field in ipairs({ "icon", "color", "desc", "hint" }) do
+	for _, field in ipairs({ "icon", "color", "icon_color", "hint" }) do
 		if not optional(item[field], "string") then
 			return ("%s.%s must be a string"):format(where, field)
 		end
+	end
+	if type(item.desc) == "table" then
+		if not is_list(item.desc) then
+			return where .. ".desc must be a string or a list of { text, color? } chunks"
+		end
+		for j, chunk in ipairs(item.desc) do
+			if type(chunk) ~= "table" or type(chunk[1]) ~= "string" or not optional(chunk[2], "string") then
+				return ("%s.desc[%d] must be { text, color? } with strings"):format(where, j)
+			end
+		end
+	elseif not optional(item.desc, "string") then
+		return where .. ".desc must be a string or a list of { text, color? } chunks"
 	end
 	if not optional(item.enabled, "boolean", "function") then
 		return where .. ".enabled must be a boolean or a function"

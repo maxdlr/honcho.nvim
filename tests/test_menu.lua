@@ -449,4 +449,78 @@ T["context"]["captures the visual range"] = function()
 	eq(ctx.buf, vim.api.nvim_get_current_buf())
 end
 
+T["chunks"] = MiniTest.new_set()
+
+local function joined(chunks)
+	return table.concat(texts(chunks))
+end
+
+T["chunks"]["draws each piece in its own color, the rest in the description color"] = function()
+	local desc = { { "ok ", "#7aa2f7" }, { "plain" }, { "  note", "danger" } }
+	local rows = menu.rows({ cmd("fmt", { icon = "*", desc = desc }) }, {})
+	local chunks = menu.formatter(rows)(rows[1])
+	eq(texts(chunks), { "*  ", "fmt", "  ", "ok ", "plain", "  note" })
+	eq(chunks[4][2], "HonchoColor7AA2F7")
+	eq(chunks[5][2], "Comment")
+	eq(chunks[6][2], "HonchoDanger")
+end
+
+T["chunks"]["keep one aligned column with string descriptions"] = function()
+	local rows = menu.rows({
+		cmd("a", { desc = { { "x", "info" }, { " one" } } }),
+		cmd("longer", { desc = "two" }),
+	}, {})
+	local format = menu.formatter(rows)
+	eq(vim.fn.stridx(joined(format(rows[1])), "x one"), vim.fn.stridx(joined(format(rows[2])), "two"))
+end
+
+T["chunks"]["are searched and inspected as their joined text"] = function()
+	local desc = { { "ab", "info" }, { "cd" } }
+	eq(menu.rows({ cmd("a", { desc = desc }) }, {})[1].text, "a abcd")
+	local p = honcho.menu("T", { cmd("A label", { desc = desc }) })
+	h.picker(1)
+	h.action(p, "honcho_inspect")
+	eq(vim.api.nvim_buf_get_lines(0, 0, -1, false), { "A label", "", "abcd" })
+	vim.api.nvim_feedkeys("q", "x", false)
+	vim.wait(30)
+end
+
+T["chunks"]["are cut across pieces by display width, ending with ..."] = function()
+	local rows = menu.rows({
+		cmd("short", { desc = { { string.rep("a", 5), "info" }, { string.rep("b", 100), "danger" } } }),
+	}, {})
+	local chunks = menu.formatter(rows, { width = 40 })(rows[1])
+	local line = joined(chunks)
+	eq(vim.fn.strdisplaywidth(line) <= 40 - config.options.advanced.layout.padding_x, true)
+	eq(line:sub(-3), "...")
+	eq(chunks[#chunks][2], "HonchoDanger")
+	eq(chunks[#chunks][1]:sub(1, 1), "b")
+end
+
+T["chunks"]["are dropped with no room left, like a string"] = function()
+	local rows = menu.rows({ cmd(string.rep("l", 100), { desc = { { "desc", "info" } } }) }, {})
+	eq(joined(menu.formatter(rows, { width = 40 })(rows[1])):find("desc", 1, true), nil)
+end
+
+T["chunks"]["give way to the reason of a disabled row"] = function()
+	local rows = menu.rows({ cmd("a", { desc = { { "x", "info" } }, disabled = "no" }) }, {})
+	eq(menu.formatter(rows)(rows[1]), { { "a", "Comment" }, { "  no", "Comment" } })
+end
+
+T["icon_color"] = MiniTest.new_set()
+
+T["icon_color"]["colors the icon alone, the label keeps its color"] = function()
+	local rows = menu.rows({ cmd("fmt", { icon = "*", color = "info", icon_color = "danger" }) }, {})
+	local chunks = menu.formatter(rows)(rows[1])
+	eq(chunks[1], { "*  ", "HonchoDanger" })
+	eq(chunks[2], { "fmt", "HonchoInfo" })
+end
+
+T["icon_color"]["is ignored on a disabled row, and absent means the label color"] = function()
+	local rows = menu.rows({ cmd("a", { icon = "*", color = "info", icon_color = "danger", disabled = "no" }), cmd("b", { icon = "*", color = "info" }) }, {})
+	local format = menu.formatter(rows)
+	eq(format(rows[1])[1][2], "Comment")
+	eq(format(rows[2])[1][2], "HonchoInfo")
+end
+
 return T

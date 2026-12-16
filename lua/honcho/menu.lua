@@ -16,11 +16,16 @@ local M = {}
 ---@field hint? string Faint, right-aligned text, such as the key bound to the action.
 ---@field icon? string
 ---@field color? HonchoColor Icon and label color.
----@field desc? string Shown dimmed after the label.
+---@field icon_color? HonchoColor Color of the icon alone; the label keeps `color`.
+---@field desc? string|HonchoChunk[] Shown dimmed after the label; chunks are drawn each in its own color.
 ---@field key? string Shortcut: pressing it in the menu runs the item.
 ---@field enabled? boolean|fun(ctx: HonchoContext): boolean false hides the item.
 ---@field disabled? boolean|string|fun(ctx: HonchoContext): boolean|string|nil Shows the item grayed out and unselectable; a string is shown as the reason.
 ---@field confirm? boolean|string|HonchoItemConfirm Asks before running the action; a string is the dialog title.
+
+---@class HonchoChunk
+---@field [1] string text
+---@field [2]? HonchoColor color, by default the description color
 
 ---@class HonchoItemConfirm
 ---@field title? string
@@ -52,6 +57,20 @@ local M = {}
 ---@field ctx HonchoContext
 ---@field parent? HonchoMenuState
 ---@field memo? string Key of the item remembered in this menu.
+---The text of a description, chunks joined: what is searched, measured and shown whole on `K`.
+---@param desc? string|HonchoChunk[]
+---@return string?
+local function desc_text(desc)
+	if type(desc) ~= "table" then
+		return desc
+	end
+	local parts = {}
+	for _, chunk in ipairs(desc) do
+		parts[#parts + 1] = chunk[1]
+	end
+	return table.concat(parts)
+end
+
 ---@param value any
 ---@param ctx HonchoContext
 local function resolve(value, ctx)
@@ -99,7 +118,7 @@ function M.rows(entries, ctx)
 			rows[#rows + 1] = {
 				idx = #rows + 1,
 				--- Empty text keeps headings out of filtered results.
-				text = heading and "" or (entry.label .. " " .. (entry.desc or "")),
+				text = heading and "" or (entry.label .. " " .. (desc_text(entry.desc) or "")),
 				entry = entry,
 				index = i,
 				heading = heading,
@@ -128,9 +147,36 @@ local function cut(text, width)
 	return vim.fn.strcharpart(text, 0, chars) .. "..."
 end
 
+---Cuts chunks to a display width, the `...` ending the last one kept.
+---@param chunks HonchoChunk[]
+---@param width integer
+---@return HonchoChunk[]
+local function cut_chunks(chunks, width)
+	local total = 0
+	for _, chunk in ipairs(chunks) do
+		total = total + vim.fn.strdisplaywidth(chunk[1])
+	end
+	if total <= width then
+		return chunks
+	end
+	local out, left = {}, width - 3
+	for _, chunk in ipairs(chunks) do
+		local size = vim.fn.strdisplaywidth(chunk[1])
+		if size <= left then
+			out[#out + 1] = chunk
+			left = left - size
+		else
+			out[#out + 1] = { cut(chunk[1], left + 3):gsub("%.%.%.$", "") .. "...", chunk[2] }
+			return out
+		end
+	end
+	return out
+end
+
 ---@class HonchoRowLayout Text of a row, cut and padded once for the whole menu.
 ---@field label string
 ---@field desc? string
+---@field chunks? HonchoChunk[] the description as chunks, cut like `desc`
 ---@field pad integer Spaces between the label and its description.
 ---@field hint_pad integer
 
@@ -157,8 +203,9 @@ local function layout_rows(rows, opts, has_keys)
 			local prefix = (has_keys and 2 or 0) + (entry.icon and width(entry.icon) + 2 or 0)
 			local suffix = entry.items and width(icons.submenu) + 2 or 0
 			local label = cut(entry.label, math.max(max - prefix - suffix - reserve, 4))
-			local desc = type(row.reason) == "string" and row.reason or entry.desc
-			info[entry] = { label = label, desc = desc, pad = 0, hint_pad = 0, col = prefix + width(label), suffix = suffix }
+			local chunks = type(row.reason) ~= "string" and type(entry.desc) == "table" and entry.desc or nil
+			local desc = type(row.reason) == "string" and row.reason or desc_text(entry.desc)
+			info[entry] = { label = label, desc = desc, chunks = chunks, pad = 0, hint_pad = 0, col = prefix + width(label), suffix = suffix }
 			if desc then
 				widest = math.max(widest, info[entry].col)
 			end
@@ -170,7 +217,12 @@ local function layout_rows(rows, opts, has_keys)
 		if item.desc then
 			item.pad = widest - item.col
 			local room = max - item.suffix - reserve - widest - 2
-			item.desc = room >= 3 and cut(item.desc, room) or nil
+			if room >= 3 then
+				item.desc = cut(item.desc, room)
+				item.chunks = item.chunks and cut_chunks(item.chunks, room) or nil
+			else
+				item.desc, item.chunks = nil, nil
+			end
 			item.col = item.desc and widest + 2 + width(item.desc) or item.col
 		end
 		longest = math.max(longest, item.col + item.suffix)
@@ -201,18 +253,27 @@ function M.formatter(rows, opts)
 			return { { entry.label, highlight.rule() } }
 		end
 
-		local item = info[entry] or { label = entry.label, desc = entry.desc, pad = 0, hint_pad = 0 }
+		local item = info[entry] or { label = entry.label, desc = desc_text(entry.desc), pad = 0, hint_pad = 0 }
 		local hl = row.reason and highlight.group(colors.neutral) or highlight.group(entry.color, colors.fg)
 		local chunks = {}
 		if has_keys then
 			chunks[#chunks + 1] = { (entry.key or " ") .. " ", highlight.group(colors.key) }
 		end
 		if entry.icon then
-			chunks[#chunks + 1] = { entry.icon .. "  ", hl }
+			local icon_hl = not row.reason and entry.icon_color and highlight.group(entry.icon_color) or hl
+			chunks[#chunks + 1] = { entry.icon .. "  ", icon_hl }
 		end
 		chunks[#chunks + 1] = { item.label, hl }
 		if item.desc then
-			chunks[#chunks + 1] = { (" "):rep(item.pad) .. "  " .. item.desc, highlight.group(colors.desc) }
+			local desc_hl = highlight.group(colors.desc)
+			if item.chunks then
+				chunks[#chunks + 1] = { (" "):rep(item.pad) .. "  ", desc_hl }
+				for _, piece in ipairs(item.chunks) do
+					chunks[#chunks + 1] = { piece[1], piece[2] and highlight.group(piece[2]) or desc_hl }
+				end
+			else
+				chunks[#chunks + 1] = { (" "):rep(item.pad) .. "  " .. item.desc, desc_hl }
+			end
 		end
 		if entry.items then
 			chunks[#chunks + 1] = { "  " .. config.options.icons.submenu, hl }
@@ -349,7 +410,7 @@ local function inspect(row)
 		return
 	end
 	local lines = { row.entry.label }
-	local desc = type(row.reason) == "string" and row.reason or row.entry.desc
+	local desc = type(row.reason) == "string" and row.reason or desc_text(row.entry.desc)
 	if desc then
 		lines[#lines + 1] = ""
 		lines[#lines + 1] = desc

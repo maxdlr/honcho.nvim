@@ -30,9 +30,9 @@ end
 M.focus = { capture = focus.capture, restore = focus.restore }
 
 ---@type table<string, true>
-local FEATURES = { focus = true, float = true, actions = true, copy = true, remember = true, auto_keys = true, async = true }
+local FEATURES = { focus = true, float = true, actions = true, copy = true, remember = true, auto_keys = true, async = true, desc_chunks = true }
 
----@param feature string 'focus', 'float', 'actions', 'copy', 'remember', 'auto_keys' or 'async'
+---@param feature string 'focus', 'float', 'actions', 'copy', 'remember', 'auto_keys', 'async' or 'desc_chunks'
 ---@return boolean
 function M.has(feature)
 	return FEATURES[feature] == true

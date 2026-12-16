@@ -35,7 +35,7 @@ vim.keymap.set('n', '<leader>o', honcho.picker('Tasks', {
 | `honcho.float(title, lines, opts?)` | A centered info float: see [Info float](#info-float). |
 | `honcho.actions(spec)` | An action registry: see [Action registry](#action-registry). |
 | `honcho.focus.capture()` / `honcho.focus.restore(snapshot)` | Take and give back the focus: see [Focus](#focus). |
-| `honcho.has(feature)` | `true` if this honcho has `'focus'`, `'float'`, `'actions'`, `'copy'`, `'remember'`, `'auto_keys'` or `'async'`. |
+| `honcho.has(feature)` | `true` if this honcho has `'focus'`, `'float'`, `'actions'`, `'copy'`, `'remember'`, `'auto_keys'`, `'async'` or `'desc_chunks'`. |
 | `honcho.setup(opts?)` | Optional configuration. |
 | `honcho.api_version` | Bumped on breaking changes, for plugins that depend on honcho. |
 
@@ -52,7 +52,8 @@ vim.keymap.set('n', '<leader>o', honcho.picker('Tasks', {
 | `hint` | `string` | Faint, right-aligned text. The action registry puts the user's key there. |
 | `icon` | `string` | Before the label. |
 | `color` | color | Icon and label color. Defaults to `colors.fg`. |
-| `desc` | `string` | Dimmed, after the label. Searched when filtering. |
+| `icon_color` | color | Color of the icon alone; the label keeps `color`. |
+| `desc` | `string` \| `{ { text, color? }, ... }` | Dimmed, after the label. A list of chunks draws each piece in its own color (`color` is a palette name, a hex or a highlight group; none: the description color). Searched and shown by `K` as the joined text. |
 | `key` | `string` | Shortcut: one character that runs the item. A menu with keys opens with the list focused (`i` or `/` to filter). `h j k i q g G z / ?` are reserved. |
 | `enabled` | `boolean` \| `fun(ctx): boolean` | `false` hides the item. |
 | `disabled` | `boolean` \| `string` \| `fun(ctx)` | Grayed out and never selected; a string is shown as the reason. |
@@ -98,7 +99,7 @@ Actions run after the menu has closed, in the window it was opened from.
 
 Separators, headings and disabled items are never selected: every navigation key skips them, filtering hides headings.
 
-Descriptions line up in one column. A label or description wider than the window is cut with `...`; press `K` on the row to read it whole in an info float (an item `key = 'K'` takes precedence).
+Descriptions line up in one column. A label or description wider than the window is cut with `...`; chunks are cut across pieces by display width. Press `K` on the row to read it whole in an info float (an item `key = 'K'` takes precedence).
 
 ### Async items
 

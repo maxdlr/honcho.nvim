@@ -46,7 +46,7 @@ local function confirm_on(p, label)
 end
 
 T["has"] = function()
-	for _, name in ipairs({ "focus", "float", "actions", "copy", "remember", "auto_keys", "async" }) do
+	for _, name in ipairs({ "focus", "float", "actions", "copy", "remember", "auto_keys", "async", "desc_chunks" }) do
 		eq(honcho.has(name), true)
 	end
 	eq(honcho.has("nope"), false)

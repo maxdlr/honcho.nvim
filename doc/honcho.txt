@@ -178,8 +178,8 @@ honcho.focus.restore({snapshot})
                                                             *honcho.has()*
 honcho.has({feature})
     Returns true when this honcho has the feature: `"focus"`, `"float"`,
-    `"actions"`, `"copy"`, `"remember"`, `"auto_keys"` or `"async"`. For
-    plugins that must work with an older honcho.
+    `"actions"`, `"copy"`, `"remember"`, `"auto_keys"`, `"async"` or
+    `"desc_chunks"`. For plugins that must work with an older honcho.
 
                                                      *honcho.api_version*
 honcho.api_version
@@ -209,7 +209,12 @@ menu opens. Each item is a table:
               for the action there.
   icon        string, before the label.
   color       Icon and label color. Defaults to `colors.fg`.
-  desc        Dimmed text after the label. Searched when filtering.
+  icon_color  Color of the icon alone; the label keeps `color`.
+  desc        Dimmed text after the label, or a list of chunks
+              `{ { text, color? }, ... }`, each drawn in its own color (a
+              palette name, a hex or a highlight group; none: the
+              description color). Searched and shown by `K` as the joined
+              text.
   key         One character that runs the item.
   enabled     boolean or `fun(ctx)`. `false` hides the item.
   disabled    boolean, reason string or `fun(ctx)`. Grayed out and never
@@ -220,7 +225,8 @@ menu opens. Each item is a table:
 An item needs exactly one of `action`, `items` and `copy`.
 
 Descriptions line up in one column. A label or description wider than the
-window is cut with `...`: press `K` on the row to read it whole.
+window is cut with `...` (chunks across their pieces): press `K` on the row
+to read it whole.
 
                                                                *honcho-context*
 Item functions get a context table:
