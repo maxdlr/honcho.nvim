@@ -100,4 +100,92 @@ T["cancelling calls on_cancel and on_close, never on_done"] = function()
 	eq(log, { "cancel", "close" })
 end
 
+local function previews()
+	local found = {}
+	for _, win in ipairs(vim.api.nvim_list_wins()) do
+		local cfg = vim.api.nvim_win_get_config(win)
+		if cfg.relative ~= "" and vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "honcho_preview" then
+			found[#found + 1] = win
+		end
+	end
+	return found
+end
+
+local function preview_text(win)
+	return vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false)
+end
+
+T["preview shows the lines of the row under the cursor and follows it"] = function()
+	honcho.choose("Method", choices, {
+		preview = function(row)
+			return { "about " .. row.choice.value }
+		end,
+	}, h.noop)
+	local p = h.picker(3)
+	h.wait_for(function()
+		return #previews() == 1
+	end)
+	eq(preview_text(previews()[1]), { "about merge" })
+	h.select(p, "Rebase")
+	h.wait_for(function()
+		return #previews() == 1 and preview_text(previews()[1])[1] == "about rebase"
+	end)
+end
+
+T["preview cuts long lists and says how many are left"] = function()
+	honcho.choose("Method", choices, {
+		preview = function()
+			local lines = {}
+			for i = 1, 40 do
+				lines[i] = "line " .. i
+			end
+			return lines
+		end,
+	}, h.noop)
+	h.picker(3)
+	h.wait_for(function()
+		return #previews() == 1
+	end)
+	local text = preview_text(previews()[1])
+	eq(#text <= 12, true)
+	eq(text[#text], ("+%d more"):format(40 - (#text - 1)))
+	eq(text[1], "line 1")
+end
+
+T["preview closes with the picker on cancel and on confirm, and the focus comes back"] = function()
+	for _, how in ipairs({ "cancel", "confirm" }) do
+		local buf = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_set_current_buf(buf)
+		vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "one", "two" })
+		vim.api.nvim_win_set_cursor(0, { 2, 1 })
+		local win = vim.api.nvim_get_current_win()
+		honcho.choose("Method", choices, {
+			preview = function()
+				return { "x" }
+			end,
+		}, h.noop)
+		local p = h.picker(3)
+		h.wait_for(function()
+			return #previews() == 1
+		end)
+		if how == "cancel" then
+			p:close()
+		else
+			h.action(p, "confirm")
+		end
+		h.wait_for(function()
+			return #previews() == 0 and vim.api.nvim_get_current_win() == win
+		end)
+		eq(vim.api.nvim_win_get_cursor(win), { 2, 1 })
+		eq(vim.api.nvim_get_mode().mode, "n")
+	end
+end
+
+T["preview must be a function"] = function()
+	local notes, restore = h.capture_notifications()
+	honcho.choose("Method", choices, { preview = "x" }, h.noop)
+	restore()
+	eq(#notes, 1)
+end
+
 return T

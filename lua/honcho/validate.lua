@@ -127,6 +127,9 @@ function M.picker_opts(opts)
 	if not optional(opts.border_color, "string") then
 		return "opts.border_color must be a string"
 	end
+	if not optional(opts.preview, "function") then
+		return "opts.preview must be a function"
+	end
 	if opts.width ~= nil and not (type(opts.width) == "number" and opts.width > 0) then
 		return "opts.width must be a positive number"
 	end

@@ -92,6 +92,7 @@ Actions run after the menu has closed, in the window it was opened from.
 | `focus` | Item index, or `fun(item): boolean`: where the cursor starts. |
 | `on_cancel` | Closed without picking anything. |
 | `on_close` | After the action or the cancel, always. |
+| `preview` | `fun(row): string[]?`: lines shown in a float under the picker for the row under the cursor, updated as it moves, with a faint `+K more` when they do not fit. Closed with the picker. |
 | `source` | Snacks source name (default `honcho_menu`), for Snacks' `sources` config. |
 | `snacks` | Merged into the Snacks picker options. |
 | `remember` | `true` \| `string`: the cursor starts on the item used last in this menu. The key is the string, or the title; kept in memory only; `focus` wins; each submenu has its own. |

@@ -176,6 +176,8 @@ function M.open(spec)
 	end
 
 	local origin = spec.origin or focus.capture()
+	---@type { update: fun(row?: HonchoRow), close: fun() }?
+	local preview
 
 	local picker_opts = {
 		source = spec.opts.source or spec.source,
@@ -208,8 +210,15 @@ function M.open(spec)
 			if spec.on_show then
 				spec.on_show(p)
 			end
+			if spec.opts.preview then
+				preview = require("honcho.preview").attach(p, spec.opts.preview, spec.opts.border_color)
+				preview.update(p:current())
+			end
 		end,
 		on_change = function(p, row)
+			if preview and row and row.selectable then
+				preview.update(row)
+			end
 			if row and not row.selectable then
 				leave_unselectable(p)
 			end
@@ -217,6 +226,9 @@ function M.open(spec)
 		confirm = spec.confirm,
 		on_close = function(p)
 			M.stop_spin(p)
+			if preview then
+				preview.close()
+			end
 			--- Scheduled: Snacks is still tearing down and restoring focus when on_close fires.
 			vim.schedule(function()
 				focus.act(origin, spec.on_close, function()

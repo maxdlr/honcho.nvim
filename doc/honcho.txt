@@ -246,6 +246,9 @@ Actions run after the menu has closed, in the window it was opened from.
   focus         Item index, or `fun(item): boolean`: where the cursor starts.
   on_cancel     Closed without picking anything.
   on_close      After the action or the cancel, always.
+  preview       `fun(row): string[]?` lines shown in a float under the
+                picker for the row under the cursor, updated as it moves;
+                `+K more` when they do not fit. Closed with the picker.
   source        Snacks source name (default `honcho_menu`).
   snacks        Merged into the Snacks picker options.
   remember      `true` or a string. The cursor starts on the item used last in
@@ -296,9 +299,9 @@ In multiple mode the title shows `· N selected` and follows the toggles.
 `choices` may be a function `fun(done)`: the list opens with a spinner and
 `done(choices)` fills it.
 
-`border_color`, `width`, `on_cancel`, `on_close`, `source` and `snacks` work as
-for menus; the default source is `honcho_choose`. `on_done(values)` is not
-called when the dialog is cancelled.
+`border_color`, `width`, `preview`, `on_cancel`, `on_close`, `source` and
+`snacks` work as for menus; the default source is `honcho_choose`.
+`on_done(values)` is not called when the dialog is cancelled.
 
 ================================================================================
 10. FOCUS                                                        *honcho-focus*

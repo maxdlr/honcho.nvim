@@ -42,6 +42,7 @@ local M = {}
 ---@field source? string Snacks source name, for Snacks' `sources` config and history.
 ---@field snacks? table Merged into the Snacks picker options.
 ---@field remember? boolean|string The cursor starts on the item used last in this menu; a string is the memory key, `true` uses the title.
+---@field preview? fun(row: HonchoRow): string[]? Lines shown in a float under the picker for the row under the cursor, updated as it moves; none: nothing shown.
 ---@field auto_keys? boolean Items without a `key` get the first free letter of their label.
 
 ---@class HonchoMenuRow: HonchoRow
